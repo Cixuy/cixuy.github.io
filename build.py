@@ -483,6 +483,7 @@ def check_posts():
         print(f"找不到文章目录 {POSTS_DIR}")
         return 1
     files = sorted(POSTS_DIR.glob("*.md"))
+    slugs = {f.stem for f in files}
     seen_date_slug = {}
     series_ch = {}
     required = ("title", "date", "summary", "tags")
@@ -513,11 +514,16 @@ def check_posts():
                 if k2 in series_ch:
                     problems.append(f"{f.name}: 系列《{series}》第 {ch} 章与 {series_ch[k2]} 重复")
                 series_ch[k2] = f.name
-        # 站内链接：md 里指向 ./xxx 或 posts/xxx 的目标应存在
+        # 站内链接：md 里指向 ./xxx 或 posts/xxx 的目标应存在；指向 /slug 的也要对得上
+        # 文章 slug。文章重命名后，正文里 `](/旧slug)` 这种绝对路径不会被上一个正则
+        # 匹配到（它只认 .../posts/xxx.md），生成的页面在线上才 404，--check 却是绿的。
         for m in re.finditer(r"\]\((\.?\.?/?posts/[^)#]+\.md)", body):
             target = POSTS_DIR / Path(m.group(1)).name
             if not target.exists():
                 problems.append(f"{f.name}: 站内链接指向不存在的文章 {m.group(1)}")
+        for m in re.finditer(r"\]\(/([\w-]+)/?(?:#[^)]*)?\)", body):
+            if m.group(1) not in slugs:
+                problems.append(f"{f.name}: 站内链接指向不存在的文章 /{m.group(1)}")
 
     print(f"检查 {len(files)} 篇文章")
     for w in warns:
@@ -526,7 +532,7 @@ def check_posts():
         for x in problems:
             print("  ✗ " + x)
         return 1
-    print("  全部通过：必填字段、日期格式、系列章节、站内链接")
+    print("  全部通过：必填字段、日期格式、系列章节、站内链接（相对路径与 /slug 两种写法）")
     return 0
 
 

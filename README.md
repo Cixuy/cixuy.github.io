@@ -25,7 +25,8 @@ python3 build.py --check
 ```
 
 它会校验 front-matter 必填字段（title / date / summary / tags）、`date` 是否 `YYYY-MM-DD`、
-同一系列里 chapter 有没有撞号、`./posts/xxx.md` 这类站内链接是否指向真实文章。
+同一系列里 chapter 有没有撞号、`./posts/xxx.md` 这类站内链接是否指向真实文章；
+正文里 `](/slug)` 这种绝对路径形式的互相引用也会按文章 slug 核对一次（文章改名后最容易漏这种）。
 有错返回 1，可以直接串进 pre-commit 或 CI：
 
 ```
