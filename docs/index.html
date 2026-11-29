@@ -47,8 +47,15 @@
     </div>
   </section>
   <section>
-    <p class="section-label">文章 · 23 篇</p>
+    <p class="section-label">文章 · 24 篇</p>
 <ul class="post-list">
+    <li class="post-item">
+      <time datetime="2026-11-29">2026 年 11 月 29 日</time>
+      <h2><a href="posts/threadlocal-request-scope-leak/index.html">ThreadLocal 用完没清理导致用户信息串号，问题出在线程池复用</a></h2>
+      <p>偶发串号的根因不是并发写，而是线程复用：set 过的值被下一个请求读了。讲清 InheritableThreadLocal 为什么在池里失效、remove 应该放在哪、异步任务怎么传递。</p>
+      
+      <div class="tags"><a class="tag" href="tags/index.html#java">Java</a><a class="tag" href="tags/index.html#threadlocal">ThreadLocal</a><a class="tag" href="tags/index.html#并发">并发</a><a class="tag" href="tags/index.html#线程池">线程池</a></div>
+    </li>
     <li class="post-item">
       <time datetime="2026-11-25">2026 年 11 月 25 日</time>
       <h2><a href="posts/cpp-move-semantics-std-move/index.html">C++ 移动语义：std::move 之后对象还剩什么</a></h2>

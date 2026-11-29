@@ -5,8 +5,14 @@
     <link>https://cixuy.github.io/</link>
     <description>写那些藏在底下的东西。Java 后端、缓存与并发、存储选型，以及 AI 应用落地。</description>
     <language>zh-CN</language>
-    <lastBuildDate>Sat, 28 Nov 2026 02:12:49 +0800</lastBuildDate>
+    <lastBuildDate>Sun, 29 Nov 2026 02:04:30 +0800</lastBuildDate>
     <item>
+      <title>ThreadLocal 用完没清理导致用户信息串号，问题出在线程池复用</title>
+      <link>https://cixuy.github.io/posts/threadlocal-request-scope-leak/index.html</link>
+      <guid>https://cixuy.github.io/posts/threadlocal-request-scope-leak/index.html</guid>
+      <pubDate>Sun, 29 Nov 2026 00:00:00 +0800</pubDate>
+      <description>偶发串号的根因不是并发写，而是线程复用：set 过的值被下一个请求读了。讲清 InheritableThreadLocal 为什么在池里失效、remove 应该放在哪、异步任务怎么传递。</description>
+    </item>    <item>
       <title>C++ 移动语义：std::move 之后对象还剩什么</title>
       <link>https://cixuy.github.io/posts/cpp-move-semantics-std-move/index.html</link>
       <guid>https://cixuy.github.io/posts/cpp-move-semantics-std-move/index.html</guid>

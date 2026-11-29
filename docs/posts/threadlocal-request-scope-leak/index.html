@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ThreadLocal 用完没清理导致用户信息串号，问题出在线程池复用 · Cixuy</title>
+<meta name="description" content="写那些藏在底下的东西。Java 后端、缓存与并发、存储选型，以及 AI 应用落地。">
+<meta property="og:title" content="ThreadLocal 用完没清理导致用户信息串号，问题出在线程池复用 · Cixuy">
+<meta property="og:description" content="写那些藏在底下的东西。Java 后端、缓存与并发、存储选型，以及 AI 应用落地。">
+<meta property="og:type" content="website">
+<link rel="stylesheet" href="../../assets/style.css">
+<link rel="alternate" type="application/rss+xml" title="Cixuy" href="../../feed.xml">
+<script>
+(function() {
+  try {
+    var t = localStorage.getItem('theme');
+    if (t) document.documentElement.setAttribute('data-theme', t);
+    else if (window.matchMedia('(prefers-color-scheme: dark)').matches)
+      document.documentElement.setAttribute('data-theme', 'dark');
+  } catch (e) {}
+})();
+</script>
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../../index.html">Cixuy</a>
+    <nav class="nav">
+      <a href="../../index.html">文章</a>
+      <a href="../../tags/index.html">标签</a>
+      <a href="../../series/index.html">专栏</a>
+      <a href="../../about/index.html">关于</a>
+      <a href="../../feed.xml">RSS</a>
+      <button class="theme-toggle" id="themeToggle" aria-label="切换深色模式" title="切换深色模式">◐</button>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  <article class="article">
+    <header class="article-head">
+      <h1>ThreadLocal 用完没清理导致用户信息串号，问题出在线程池复用</h1>
+      <div class="meta-line">
+        <span>创建 2026 年 11 月 29 日</span>
+        <span>更新 2026 年 11 月 29 日</span>
+        <span>约 4 分钟</span>
+        
+        <span class="tags"><a class="tag" href="../../tags/index.html#java">Java</a><a class="tag" href="../../tags/index.html#threadlocal">ThreadLocal</a><a class="tag" href="../../tags/index.html#并发">并发</a><a class="tag" href="../../tags/index.html#线程池">线程池</a></span>
+      </div>
+    </header>
+
+    <div class="prose">
+<p>线上偶发「用户 A 看到用户 B 的数据」，刷新一下又正常。监控里没有任何异常，日志里两边的 traceId 也都对得上。最后查出来是 <code>ThreadLocal</code> 用错了——准确说，是<strong>用完没清理</strong>。</p>
+<h2>先说结论：串号的机制</h2>
+<p><code>ThreadLocal</code> 的值挂在 <code>Thread</code> 对象自己身上（<code>ThreadLocalMap</code>），不是挂在请求上。Tomcat 的 worker 线程是<strong>复用的</strong>：</p>
+<pre><code>请求 A → worker-1 执行 → set(userA) → …… 请求结束
+请求 B → worker-1 执行 → 如果没人 set，get() 拿到的还是 userA
+</code></pre>
+<p>所以问题不是「并发写得乱」，而是<strong>上一个请求留下的残值被下一个请求读到了</strong>。这也解释了为什么现象是「偶发」——只在同一个线程恰好连续处理两个请求、且第二个请求没覆盖该值时出现。</p>
+<h2>为什么会忘记清</h2>
+<p>常见的写法是「在拦截器里 set，业务里随便用」：</p>
+<pre><code class="language-java">public class AuthInterceptor implements HandlerInterceptor {
+    @Override
+    public boolean preHandle(HttpServletRequest req, HttpServletResponse resp, Object handler) {
+        UserContext.set(parseToken(req));
+        return true;
+    }
+    // 没有 afterCompletion
+}
+</code></pre>
+<p>看起来没问题：每个进来的请求都会重新 set 一次，为什么不覆盖？</p>
+<p>因为存在<strong>不走拦截器的路径</strong>：静态资源、<code>/health</code>、以及拦截器 <code>preHandle</code> 返回 <code>false</code> 之后的异常分支。更要命的是异步任务：</p>
+<pre><code class="language-java">UserContext.set(user);
+executor.submit(() -&gt; {
+    // 这里是另一个线程，UserContext.get() 拿到的是这个线程上一次任务的值
+    doSomething();
+});
+</code></pre>
+<p>线程池里的线程有自己的 <code>ThreadLocalMap</code>，<code>executor.submit</code> <strong>不会</strong>把当前线程的值带过去。如果那个 worker 线程之前执行过别的任务、残留了值，这里就读到了别人的。</p>
+<h2>三个容易踩的变体</h2>
+<p><strong>1. <code>InheritableThreadLocal</code> 在线程池里失效。</strong> 它是靠「创建线程时复制父线程的值」实现的，只在 <code>new Thread()</code> 那一刻生效。线程池的线程是提前创建好并复用的，创建时的父线程可能跟当前请求完全无关，所以值不会跟着任务走。要跨线程池传递，得用阿里 <code>TransmittableThreadLocal</code> 之类在提交任务时做快照的方案。</p>
+<p><strong>2. <code>set(null)</code> 不等于 <code>remove()</code>。</strong> <code>remove()</code> 会从 <code>ThreadLocalMap</code> 里删掉整个 Entry；<code>set(null)</code> 只是把 value 置空，Entry 还在，key 还是那个弱引用的 ThreadLocal。前者不占内存，后者留一条垃圾记录。更关键的是 <code>get()</code> 的语义：<code>remove</code> 后走 <code>initialValue()</code>，<code>set(null)</code> 后返回 <code>null</code>——如果你的 <code>initialValue()</code> 有默认值，这两者行为完全不同。</p>
+<p><strong>3. 父子任务的上下文覆盖。</strong> 主线程 <code>set</code> 了用户 A，提交异步任务时又 <code>set</code> 成系统用户，任务完成后没恢复，主线程后续逻辑就用上系统用户了。异步链路里 set/restore 必须成对。</p>
+<h2>正确写法：try-finally 是唯一可靠的位置</h2>
+<p>不要依赖拦截器「一定会执行」。把 set 和清理绑在同一个作用域里：</p>
+<pre><code class="language-java">public void handle(Request req) {
+    UserContext.set(parse(req));       // 进入作用域先进
+    try {
+        business();                    // 只有这里能用
+    } finally {
+        UserContext.remove();          // 出去必清，异常也不漏
+    }
+}
+</code></pre>
+<p>拦截器场景则必须在 <code>afterCompletion</code> 里清，而且 <code>afterCompletion</code> 在 <code>preHandle</code> 返回 <code>false</code> 时<strong>不会</strong>被调用——所以别在 <code>preHandle</code> 里 set，改成在 <code>afterCompletion</code> 与业务入口两处成对处理，或者干脆用一个 <code>Filter</code>：</p>
+<pre><code class="language-java">public class ContextFilter extends OncePerRequestFilter {
+    @Override
+    protected void doFilterInternal(HttpServletRequest req, HttpServletResponse resp,
+                                    FilterChain chain) throws IOException, ServletException {
+        try {
+            UserContext.set(parse(req));
+            chain.doFilter(req, resp);
+        } finally {
+            UserContext.remove();      // Filter 的 finally 一定会执行
+        }
+    }
+}
+</code></pre>
+<p><code>Filter</code> 比 <code>Interceptor</code> 更适合干这件事：它在 <code>chain.doFilter</code> 的 <code>finally</code> 里，请求走哪条分支都会回来。</p>
+<h2>异步任务怎么正确传递</h2>
+<p>线程池提交任务时手动捕获、手动恢复：</p>
+<pre><code class="language-java">User u = UserContext.get();
+String traceId = TraceContext.get();
+executor.submit(() -&gt; {
+    UserContext.set(u);                // 主动带过去
+    TraceContext.set(traceId);
+    try {
+        doSomething();
+    } finally {
+        UserContext.remove();          // 线程还要还给池子，必须清
+        TraceContext.remove();
+    }
+});
+</code></pre>
+<p>嫌啰嗦就封装一个 <code>Executor</code> 装饰器，在 <code>execute</code>/<code>submit</code> 里做同样的事。原则只有一条：<strong>在线程池里 set 的东西，必须在同一个 runnable 的 finally 里清掉</strong>，否则这个线程回到池子时是脏的。</p>
+<h2>怎么快速定位这类问题</h2>
+<p>串号问题时在日志里打上线程名，观察两次出错请求是不是落在同一个 worker：</p>
+<pre><code>[tomcat-exec-7] user=customerA ...
+[tomcat-exec-7] user=customerB ...
+</code></pre>
+<p>如果是同一个线程连续出现，基本就确认了。再补一条：在 <code>UserContext.get()</code> 里加一条「<code>get()</code> 拿到值但当前请求没有认证头」的告警日志，能提前抓出来。</p>
+<h2>小结</h2>
+<ul>
+<li>串号的根因是<strong>线程复用 + 残值未清</strong>，不是并发写冲突</li>
+<li>清理位置只有 <code>try-finally</code> 可靠，<code>Filter</code> 的 <code>finally</code> 优于 <code>Interceptor</code> 的 <code>afterCompletion</code></li>
+<li><code>InheritableThreadLocal</code> 对线程池无效，跨线程要显式传递或快照</li>
+<li><code>set(null)</code> ≠ <code>remove()</code>，前者留垃圾 Entry 且改变 <code>get()</code> 的默认值语义</li>
+<li>异步任务里 set 了就要在 <code>finally</code> 里清，线程要还回池子</li>
+</ul>
+<p>一句话：<code>ThreadLocal</code> 是「线程的」，不是「请求的」。把它当成请求作用域变量用，迟早出事。</p>
+    </div>
+    <footer class="article-foot">
+      <div><a href="../../posts/cpp-move-semantics-std-move/index.html">← C++ 移动语义：std::move 之后对象还剩什么</a></div>
+      <div><a href="../../index.html">返回文章列表</a></div>
+    </footer>
+  </article>
+</main>
+<footer class="site-footer">
+  <div class="wrap">
+    <span>© 2026 Cixuy</span>
+    <span><a href="../../feed.xml">RSS</a> · 用 Markdown 写作，一条命令生成</span>
+  </div>
+</footer>
+<script src="../../assets/app.js"></script>
+</body>
+</html>
