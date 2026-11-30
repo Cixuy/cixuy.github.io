@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>启动就报 Bean 冲突？Spring Boot 自动配置没生效的四种情况 · Cixuy</title>
+<meta name="description" content="写那些藏在底下的东西。Java 后端、缓存与并发、存储选型，以及 AI 应用落地。">
+<meta property="og:title" content="启动就报 Bean 冲突？Spring Boot 自动配置没生效的四种情况 · Cixuy">
+<meta property="og:description" content="写那些藏在底下的东西。Java 后端、缓存与并发、存储选型，以及 AI 应用落地。">
+<meta property="og:type" content="website">
+<link rel="stylesheet" href="../../assets/style.css">
+<link rel="alternate" type="application/rss+xml" title="Cixuy" href="../../feed.xml">
+<script>
+(function() {
+  try {
+    var t = localStorage.getItem('theme');
+    if (t) document.documentElement.setAttribute('data-theme', t);
+    else if (window.matchMedia('(prefers-color-scheme: dark)').matches)
+      document.documentElement.setAttribute('data-theme', 'dark');
+  } catch (e) {}
+})();
+</script>
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../../index.html">Cixuy</a>
+    <nav class="nav">
+      <a href="../../index.html">文章</a>
+      <a href="../../tags/index.html">标签</a>
+      <a href="../../series/index.html">专栏</a>
+      <a href="../../about/index.html">关于</a>
+      <a href="../../feed.xml">RSS</a>
+      <button class="theme-toggle" id="themeToggle" aria-label="切换深色模式" title="切换深色模式">◐</button>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  <article class="article">
+    <header class="article-head">
+      <h1>启动就报 Bean 冲突？Spring Boot 自动配置没生效的四种情况</h1>
+      <div class="meta-line">
+        <span>创建 2026 年 11 月 30 日</span>
+        <span>更新 2026 年 11 月 30 日</span>
+        <span>约 4 分钟</span>
+        
+        <span class="tags"><a class="tag" href="../../tags/index.html#spring-boot">Spring Boot</a><a class="tag" href="../../tags/index.html#自动配置">自动配置</a><a class="tag" href="../../tags/index.html#排查">排查</a><a class="tag" href="../../tags/index.html#java">Java</a></span>
+      </div>
+    </header>
+
+    <div class="prose">
+<p>「我明明配置了，为什么启动用的还是默认值」——这类问题八成不是配置写错了，而是<strong>你的 Bean 和自动配置的 Bean 打架，而且输的一方跟你想的不一样</strong>。</p>
+<h2>先搞清楚自动配置的执行顺序</h2>
+<p>Spring Boot 启动时，配置类的处理顺序大致是：</p>
+<pre><code>用户自己的 @Configuration / @Component
+   ↓
+自动配置类（@EnableAutoConfiguration 导入的那批）
+   ↓
+@Conditional 条件评估，不满足的直接跳过
+   ↓
+Bean 注册，后注册的覆盖先注册的（默认 allow-bean-definition-overriding=false）
+</code></pre>
+<p>关键点是最后一句：<strong>用户配置先注册，自动配置后发现同名 Bean 会「退让」</strong>。自动配置类上的 <code>@ConditionalOnMissingBean</code> 就是为了这个——你定义了就跳过它，没定义才用默认的。</p>
+<p>所以「我的 Bean 没生效」只有两种可能：要么它压根没注册，要么它先被别人的注册顶掉了。</p>
+<h2>情况一：<code>@ConditionalOnMissingBean</code> 判断的是顺序，不是「有没有」</h2>
+<p>这是最反直觉的一条。看这段代码：</p>
+<pre><code class="language-java">@Configuration
+public class AutoConfig {
+    @Bean
+    @ConditionalOnMissingBean
+    public DataSource dataSource() { return new HikariDataSource(); }
+}
+
+@Configuration
+public class MyConfig {
+    @Bean
+    public DataSource dataSource() { return new MyDataSource(); }
+}
+</code></pre>
+<p>如果 <code>MyConfig</code> 先被处理，没问题。但如果 <code>MyConfig</code> 是被某个自动配置、或者 <code>@Import</code> 在更晚的阶段引入的，评估 <code>@ConditionalOnMissingBean</code> 时 <code>MyConfig</code> 还没注册，自动配置就认为「没有」，于是把默认 Bean 注册了。随后 <code>MyConfig</code> 再来注册同名 Bean，直接抛 <code>BeanDefinitionOverrideException</code>。</p>
+<p><strong><code>@ConditionalOnMissingBean</code> 只对「已经处理过的」Bean 生效</strong>，它对处理顺序敏感。这就是为什么官方文档反复强调：自定义 <code>@ConditionalOnMissingBean</code> 的自动配置不要放在 <code>@AutoConfigureAfter</code> 之类靠后的位置。</p>
+<p>判断方法：启动时加 <code>--debug</code>，日志里会打印 <code>ConditionEvaluationReport</code>，能看到每个条件当时的评估结果：</p>
+<pre><code>MyConfiguration matched (OnBeanCondition: ...)
+ AutoConfig#dataSource: did not match (OnBeanCondition: @ConditionalOnMissingBean found beans: myDataSource)
+</code></pre>
+<h2>情况二：<code>@ConditionalOnProperty</code> 大小写和前缀写错</h2>
+<pre><code class="language-java">@ConditionalOnProperty(prefix = &quot;app.cache&quot;, name = &quot;enabled&quot;, havingValue = &quot;true&quot;)
+</code></pre>
+<p>配置文件写的是：</p>
+<pre><code class="language-yaml">app:
+  cache:
+    Enabled: true      # ❌ 首字母大写
+</code></pre>
+<p>Spring 的 relaxed binding 对前缀和属性名是宽松的（<code>app.cache.enabled</code> / <code>APP_CACHE_ENABLED</code> / <code>app.cache.enabled</code> 都能对上），<strong>但对 <code>havingValue</code> 的比较是严格字符串比较</strong>。更常见的坑是：</p>
+<pre><code class="language-yaml">app:
+  cache:
+    enabled: yes        # ❌ havingValue = &quot;true&quot; 不匹配 &quot;yes&quot;
+</code></pre>
+<p><code>@ConfigurationProperties</code> 绑定时 <code>yes</code> 能转成 <code>Boolean.TRUE</code>，但条件评估拿到的是原始字符串 <code>"yes"</code>，直接和 <code>"true"</code> 比，不相等。要么写 <code>true</code>，要么把 <code>havingValue</code> 改成 <code>"yes"</code>，或者干脆用 <code>havingValue = "true", matchIfMissing = false</code> 显式约定。</p>
+<p>另一个坑：<code>@ConditionalOnProperty</code> 不写 <code>havingValue</code> 时，只要属性<strong>存在</strong>就匹配，值为 <code>false</code> 也匹配。很多人以为它会判断真假：</p>
+<pre><code class="language-java">@ConditionalOnProperty(name = &quot;app.cache.enabled&quot;)   // enabled=false 也会生效！
+</code></pre>
+<h2>情况三：<code>@ConditionalOnClass</code> 的类真的不在 classpath 上</h2>
+<pre><code class="language-java">@ConditionalOnClass(RedisTemplate.class)
+</code></pre>
+<p>报错 <code>ClassNotFoundException</code> 或者自动配置完全没反应时，先确认依赖真的进来了：</p>
+<pre><code class="language-bash">mvn dependency:tree -Dincludes=org.springframework.data:spring-data-redis
+</code></pre>
+<p>常见原因：</p>
+<ul>
+<li><strong><code>provided</code> / <code>test</code> scope</strong>：编译期在，运行期不在，条件不满足</li>
+<li><strong><code>optional=true</code> 的传递依赖</strong>：直接依赖方拿不到</li>
+<li><strong>依赖被 exclusion 掉</strong>：某个 starter 里排除了它，而你以为是全的</li>
+</ul>
+<p>顺带一提，<code>@ConditionalOnClass</code> 写在 <code>@Bean</code> 方法上时，方法返回值类型里不能直接引用那个可选类（JVM 加载类时会解析返回值类型），否则类不存在时连加载都失败。正确写法是返回值声明成上层接口。</p>
+<h2>情况四：配置文件优先级搞混</h2>
+<p>Spring Boot 的配置优先级（从高到低，节选）：</p>
+<pre><code>命令行参数 --app.cache.enabled=false
+   ↓
+SPRING_APPLICATION_JSON
+   ↓
+application-{profile}.yml（jar 外部目录）
+   ↓
+application.yml（classpath）
+   ↓
+...
+</code></pre>
+<p>「我改了 <code>application.yml</code> 怎么不生效」的两个高频原因：</p>
+<ol>
+<li><strong>profile 文件覆盖了它</strong>：<code>application-prod.yml</code> 里有同名 key，优先级更高</li>
+<li><strong>外部文件覆盖了它</strong>：<code>config/application.yml</code> 或 <code>./application.yml</code> 存在，优先级高于 classpath</li>
+</ol>
+<p>排查最直接的办法是启动后打印实际生效的值：</p>
+<pre><code class="language-java">@Bean
+public ApplicationRunner dump(Environment env) {
+    return args -&gt; {
+        System.out.println(env.getProperty(&quot;app.cache.enabled&quot;));
+        // 想更彻底就遍历所有 PropertySource 看同一个 key 被谁定义了
+    };
+}
+</code></pre>
+<p>还有一条容易被忽略：<strong><code>@Value</code> 在构造器里拿不到值</strong>。它是在 Bean 实例化后由 <code>AutowiredAnnotationBeanPostProcessor</code> 注入的，构造阶段还是 <code>null</code>。要么用构造器参数注入（Spring 4.3+ 支持单构造器自动注入），要么用 <code>@ConfigurationProperties</code>。</p>
+<h2>一个快速排错的顺序</h2>
+<p>按这个顺序走，基本能定位到具体是哪一层：</p>
+<table>
+<thead>
+<tr>
+<th>步骤</th>
+<th>命令 / 动作</th>
+<th>看什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>启动加 <code>--debug</code></td>
+<td><code>ConditionEvaluationReport</code> 里目标配置是 matched 还是 missed</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>mvn dependency:tree</code></td>
+<td>条件依赖的类到底在不在</td>
+</tr>
+<tr>
+<td>3</td>
+<td>打印 <code>Environment.getProperty(key)</code></td>
+<td>值是不是你以为的那个</td>
+</tr>
+<tr>
+<td>4</td>
+<td>打印所有同类型 Bean 名字</td>
+<td>是不是已经有两个了，谁赢的</td>
+</tr>
+</tbody>
+</table>
+<p>第 4 步用一段小代码就够了：</p>
+<pre><code class="language-java">@Component
+public class BeanDumper implements ApplicationRunner {
+    private final ApplicationContext ctx;
+    public BeanDumper(ApplicationContext ctx) { this.ctx = ctx; }
+    @Override
+    public void run(ApplicationArguments args) {
+        for (String n : ctx.getBeanNamesForType(DataSource.class)) {
+            System.out.println(n + &quot; -&gt; &quot; + ctx.getBean(n).getClass().getName());
+        }
+    }
+}
+</code></pre>
+<h2>小结</h2>
+<ul>
+<li>自动配置靠 <code>@ConditionalOnMissingBean</code> <strong>退让</strong>，而它对处理顺序敏感，不是「全局有没有」</li>
+<li><code>@ConditionalOnProperty</code> 的 <code>havingValue</code> 是严格字符串比较，<code>yes</code>/<code>1</code> 都不等于 <code>true</code>；不写 <code>havingValue</code> 时只看存在性</li>
+<li><code>@ConditionalOnClass</code> 的条件不满足，通常是依赖 scope / optional / exclusion 的问题</li>
+<li>配置不生效先查 profile 和外部文件覆盖，<code>--debug</code> 的 ConditionEvaluationReport 是最快的入口</li>
+<li><code>@Value</code> 在构造器里是 <code>null</code>，构造期取值要用构造器注入或 <code>@ConfigurationProperties</code></li>
+</ul>
+<p>判断一个「Bean 没生效」的问题，先问一句：<strong>它是没被注册，还是被注册了但没赢？</strong> 这两个方向查的东西完全不同。</p>
+    </div>
+    <footer class="article-foot">
+      <div><a href="../../posts/threadlocal-request-scope-leak/index.html">← ThreadLocal 用完没清理导致用户信息串号，问题出在线程池复用</a></div>
+      <div><a href="../../index.html">返回文章列表</a></div>
+    </footer>
+  </article>
+</main>
+<footer class="site-footer">
+  <div class="wrap">
+    <span>© 2026 Cixuy</span>
+    <span><a href="../../feed.xml">RSS</a> · 用 Markdown 写作，一条命令生成</span>
+  </div>
+</footer>
+<script src="../../assets/app.js"></script>
+</body>
+</html>
