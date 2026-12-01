@@ -5,8 +5,14 @@
     <link>https://cixuy.github.io/</link>
     <description>写那些藏在底下的东西。Java 后端、缓存与并发、存储选型，以及 AI 应用落地。</description>
     <language>zh-CN</language>
-    <lastBuildDate>Mon, 30 Nov 2026 02:18:40 +0800</lastBuildDate>
+    <lastBuildDate>Tue, 01 Dec 2026 03:07:40 +0800</lastBuildDate>
     <item>
+      <title>分布式锁的三个时限：锁超时、看门狗续期、业务超时的关系</title>
+      <link>https://cixuy.github.io/posts/distributed-lock-three-timeouts/index.html</link>
+      <guid>https://cixuy.github.io/posts/distributed-lock-three-timeouts/index.html</guid>
+      <pubDate>Tue, 01 Dec 2026 00:00:00 +0800</pubDate>
+      <description>锁提前释放、续期续了个寂寞、请求排队超时——三个时限配错任意一个都会出事。用一张时间轴讲清它们该怎么排。</description>
+    </item>    <item>
       <title>启动就报 Bean 冲突？Spring Boot 自动配置没生效的四种情况</title>
       <link>https://cixuy.github.io/posts/spring-boot-autoconfig-not-applied/index.html</link>
       <guid>https://cixuy.github.io/posts/spring-boot-autoconfig-not-applied/index.html</guid>

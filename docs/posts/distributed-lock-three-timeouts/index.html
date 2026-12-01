@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>分布式锁的三个时限：锁超时、看门狗续期、业务超时的关系 · Cixuy</title>
+<meta name="description" content="写那些藏在底下的东西。Java 后端、缓存与并发、存储选型，以及 AI 应用落地。">
+<meta property="og:title" content="分布式锁的三个时限：锁超时、看门狗续期、业务超时的关系 · Cixuy">
+<meta property="og:description" content="写那些藏在底下的东西。Java 后端、缓存与并发、存储选型，以及 AI 应用落地。">
+<meta property="og:type" content="website">
+<link rel="stylesheet" href="../../assets/style.css">
+<link rel="alternate" type="application/rss+xml" title="Cixuy" href="../../feed.xml">
+<script>
+(function() {
+  try {
+    var t = localStorage.getItem('theme');
+    if (t) document.documentElement.setAttribute('data-theme', t);
+    else if (window.matchMedia('(prefers-color-scheme: dark)').matches)
+      document.documentElement.setAttribute('data-theme', 'dark');
+  } catch (e) {}
+})();
+</script>
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../../index.html">Cixuy</a>
+    <nav class="nav">
+      <a href="../../index.html">文章</a>
+      <a href="../../tags/index.html">标签</a>
+      <a href="../../series/index.html">专栏</a>
+      <a href="../../about/index.html">关于</a>
+      <a href="../../feed.xml">RSS</a>
+      <button class="theme-toggle" id="themeToggle" aria-label="切换深色模式" title="切换深色模式">◐</button>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  <article class="article">
+    <header class="article-head">
+      <h1>分布式锁的三个时限：锁超时、看门狗续期、业务超时的关系</h1>
+      <div class="meta-line">
+        <span>创建 2026 年 12 月 1 日</span>
+        <span>更新 2026 年 12 月 1 日</span>
+        <span>约 4 分钟</span>
+        
+        <span class="tags"><a class="tag" href="../../tags/index.html#redis">Redis</a><a class="tag" href="../../tags/index.html#分布式锁">分布式锁</a><a class="tag" href="../../tags/index.html#redisson">Redisson</a><a class="tag" href="../../tags/index.html#并发">并发</a></span>
+      </div>
+    </header>
+
+    <div class="prose">
+<p>分布式锁出问题时，现象往往是「锁没锁住」，但根因通常在<strong>三个不同的时限</strong>上。很多人只调了其中一个，另外两个还在默认值上互相打架。</p>
+<h2>三个时限分别是什么</h2>
+<table>
+<thead>
+<tr>
+<th>时限</th>
+<th>典型配置</th>
+<th>作用</th>
+<th>配错的后果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>锁超时（leaseTime）</td>
+<td>30s 或 -1</td>
+<td>锁多久没被主动释放就自动过期</td>
+<td>太短：业务没做完锁就没了</td>
+</tr>
+<tr>
+<td>看门狗续期</td>
+<td>1/3 leaseTime</td>
+<td>定时把过期时间往后推</td>
+<td>没开：锁照样会过期</td>
+</tr>
+<tr>
+<td>业务超时</td>
+<td>1s ~ 30s</td>
+<td>调用方等结果的时间</td>
+<td>太短：请求失败，但锁还在</td>
+</tr>
+<tr>
+<td>请求排队超时（waitTime）</td>
+<td>3s</td>
+<td>等锁的时间</td>
+<td>太短：直接拒绝，锁没责任</td>
+</tr>
+</tbody>
+</table>
+<p>关键点：<strong>这四个量必须满足一个偏序关系</strong>，否则总有窗口出问题。</p>
+<pre><code>waitTime  ≤  leaseTime
+业务超时   &lt;   leaseTime
+续期间隔   =   leaseTime / 3
+</code></pre>
+<h2>Redisson 的默认行为：leaseTime = -1 才是「看门狗」</h2>
+<p>这是最容易误解的一点：</p>
+<pre><code class="language-java">// ① 不传 leaseTime → 走看门狗，默认 30s，每 10s 续一次
+lock.lock();
+
+// ② 传了 leaseTime → 看门狗不启用，到点必过期，不管业务有没有做完
+lock.lock(10, TimeUnit.SECONDS);
+</code></pre>
+<p>很多人写成第 ② 种「为了防止死锁，我加个 10 秒超时」，结果业务偶尔耗时 12 秒，锁在第 10 秒就释放了，第二个请求进来，两个线程同时操作同一个资源——<strong>加超时反而制造了并发 bug</strong>。</p>
+<p>正确的思路是反过来：<strong>默认用看门狗（不传 leaseTime），让锁跟着业务走；只有在明确知道上游一定会在 N 秒内结束时，才显式传 leaseTime</strong>。</p>
+<p>看门狗不是万能的，它有两条前提：</p>
+<ol>
+<li><strong>锁的持有线程还活着</strong>。进程被 kill -9、OOM、容器被驱逐，看门狗线程直接没了，锁只能等 30 秒自然过期</li>
+<li><strong>续期时锁还是自己的</strong>。如果锁被别人抢走（比如网络分区导致原锁过期），续期会失败并抛 <code>IllegalMonitorStateException</code>——这时业务必须能感知并回滚，不能闷头往下跑</li>
+</ol>
+<h2>时间轴：配错的样子</h2>
+<p>假设 <code>leaseTime = 10s</code>，业务实际耗时 12s：</p>
+<pre><code>t=0    请求A lock(10s) 成功，锁过期时间 = t+10
+t=10   锁自动过期（看门狗没开）
+t=10   请求B lock() 成功，锁过期时间 = t+20
+t=10+  请求A 还在改数据，请求B 也在改 → 数据错乱
+t=12   请求A 执行完，unlock() → 抛异常：锁已经不属于自己
+</code></pre>
+<p>注意最后一行：A 的 <code>unlock()</code> 会失败。Redisson 的 <code>unlock</code> 会校验锁的持有者，不是自己的锁会抛异常。这个异常很容易被 <code>catch</code> 掉忽略，于是问题被掩盖——<strong>看到 unlock 抛 IllegalMonitorStateException，就说明锁已经被抢走了，业务多半已经出错了</strong>。</p>
+<h2>那个经典的「删除别人的锁」</h2>
+<p>手写 <code>SETNX</code> 版本时这个问题更直白：</p>
+<pre><code class="language-java">// ❌ 错误：判断和删除不是原子的
+if (redis.get(key).equals(myId)) {
+    redis.del(key);          // 这中间锁可能过期并被别人拿走
+}
+</code></pre>
+<p>正确做法是用 Lua 保证原子：</p>
+<pre><code class="language-lua">if redis.call(&quot;GET&quot;, KEYS[1]) == ARGV[1] then
+    return redis.call(&quot;DEL&quot;, KEYS[1])
+else
+    return 0
+end
+</code></pre>
+<p>不过就算用了 Lua，也只是「不会删错人」，<strong>不能解决「我的业务还在跑但锁已经过期」</strong>。后者只能靠看门狗续期或合理设置 leaseTime 解决。</p>
+<h2>业务超时该配多久</h2>
+<p>业务超时（比如 <code>@Transactional(timeout=5)</code> 或 HTTP 客户端超时）应该<strong>小于</strong>锁的生命周期：</p>
+<pre><code>业务超时  &lt;  leaseTime（有看门狗时是「业务超时 &lt; 看门狗认为的存活期」）
+</code></pre>
+<p>原因很实在：如果业务超时报错返回了，但线程还在后台慢慢跑（有些框架会这样），锁却已经被释放，这时候的并发是最危险的——调用方以为失败了，实际副作用还会发生。</p>
+<p>所以配合关系是：</p>
+<ul>
+<li><strong>业务超时</strong> = 你愿意等多久 → 决定用户体验</li>
+<li><strong>leaseTime</strong> = 最坏情况业务会跑多久 × 安全系数 → 决定锁的兜底时间</li>
+<li><strong>waitTime</strong> = 排队时等锁多久 → 决定并发量下的拒绝率</li>
+</ul>
+<p>一个可用的组合：</p>
+<pre><code class="language-java">// 等锁最多 3s，锁自带 30s 看门狗
+boolean ok = lock.tryLock(3, TimeUnit.SECONDS);
+if (!ok) {
+    throw new BusyException(&quot;资源正忙&quot;);
+}
+try {
+    // 业务超时设成 20s，确保在锁的兜底时间内完成
+    return doBusinessWithTimeout(20);
+} finally {
+    if (lock.isHeldByCurrentThread()) {
+        lock.unlock();
+    }
+}
+</code></pre>
+<p><code>isHeldByCurrentThread()</code> 那层判断很重要：如果锁已经因为超时丢失，直接 <code>unlock</code> 会抛异常，把原本的业务异常盖掉，日志里就看不到真正的原因了。</p>
+<h2>小结</h2>
+<ul>
+<li><code>leaseTime = -1</code>（不传）才会启动看门狗；传了固定值就是「到点必过期」</li>
+<li>「加个超时防死锁」是最常见的错误直觉，它真正带来的是锁提前释放导致的并发</li>
+<li><code>unlock</code> 抛 <code>IllegalMonitorStateException</code> 是<strong>锁已易主</strong>的信号，不是可以忽略的噪音</li>
+<li>业务超时必须小于锁的生命周期，否则「接口报错了但副作用还在跑」</li>
+<li>Lua 只能保证不删错别人，不解决「自己还在跑但锁没了」</li>
+</ul>
+<p>最后一句：分布式锁的正确性<strong>不依赖 Redis 的高可用</strong>。如果你的业务不能容忍锁丢失，那它需要的是数据库行锁或 ZooKeeper 这类带一致性的方案，而不是调几个超时参数。</p>
+    </div>
+    <footer class="article-foot">
+      <div><a href="../../posts/spring-boot-autoconfig-not-applied/index.html">← 启动就报 Bean 冲突？Spring Boot 自动配置没生效的四种情况</a></div>
+      <div><a href="../../index.html">返回文章列表</a></div>
+    </footer>
+  </article>
+</main>
+<footer class="site-footer">
+  <div class="wrap">
+    <span>© 2026 Cixuy</span>
+    <span><a href="../../feed.xml">RSS</a> · 用 Markdown 写作，一条命令生成</span>
+  </div>
+</footer>
+<script src="../../assets/app.js"></script>
+</body>
+</html>
