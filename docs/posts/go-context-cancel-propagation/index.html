@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Go 的 context 取消传不下去：三个断链点和 errgroup 的正确用法 · Cixuy</title>
+<meta name="description" content="写那些藏在底下的东西。Java 后端、缓存与并发、存储选型，以及 AI 应用落地。">
+<meta property="og:title" content="Go 的 context 取消传不下去：三个断链点和 errgroup 的正确用法 · Cixuy">
+<meta property="og:description" content="写那些藏在底下的东西。Java 后端、缓存与并发、存储选型，以及 AI 应用落地。">
+<meta property="og:type" content="website">
+<link rel="stylesheet" href="../../assets/style.css">
+<link rel="alternate" type="application/rss+xml" title="Cixuy" href="../../feed.xml">
+<script>
+(function() {
+  try {
+    var t = localStorage.getItem('theme');
+    if (t) document.documentElement.setAttribute('data-theme', t);
+    else if (window.matchMedia('(prefers-color-scheme: dark)').matches)
+      document.documentElement.setAttribute('data-theme', 'dark');
+  } catch (e) {}
+})();
+</script>
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../../index.html">Cixuy</a>
+    <nav class="nav">
+      <a href="../../index.html">文章</a>
+      <a href="../../tags/index.html">标签</a>
+      <a href="../../series/index.html">专栏</a>
+      <a href="../../about/index.html">关于</a>
+      <a href="../../feed.xml">RSS</a>
+      <button class="theme-toggle" id="themeToggle" aria-label="切换深色模式" title="切换深色模式">◐</button>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  <article class="article">
+    <header class="article-head">
+      <h1>Go 的 context 取消传不下去：三个断链点和 errgroup 的正确用法</h1>
+      <div class="meta-line">
+        <span>创建 2026 年 12 月 2 日</span>
+        <span>更新 2026 年 12 月 2 日</span>
+        <span>约 4 分钟</span>
+        
+        <span class="tags"><a class="tag" href="../../tags/index.html#go">Go</a><a class="tag" href="../../tags/index.html#context">context</a><a class="tag" href="../../tags/index.html#并发">并发</a><a class="tag" href="../../tags/index.html#errgroup">errgroup</a></span>
+      </div>
+    </header>
+
+    <div class="prose">
+<p>「服务响应变慢了，goroutine 数量一直在涨」——这类问题里，<code>context</code> 经常是「传了，但没起作用」。取消信号不会自动扩散，它需要每一层都<strong>主动检查</strong>。</p>
+<h2>取消的基本机制：两个检查点</h2>
+<p><code>context</code> 的取消靠两个东西实现：</p>
+<ol>
+<li><strong><code>Done()</code> 通道</strong>：取消时关闭，所有监听它的地方同时收到信号</li>
+<li><strong><code>Err()</code></strong>：取消后返回 <code>context.Canceled</code> 或 <code>context.DeadlineExceeded</code></li>
+</ol>
+<p>底层是一条链：父 context 取消 → 遍历 <code>children</code> → 逐个 cancel。所以只要<strong>父 context 传了下去</strong>，取消就能传播到整棵树。</p>
+<p>问题几乎都出在「传下去」和「检查」这两个动作上。</p>
+<h2>断链点一：派生 context 时用了 Background</h2>
+<pre><code class="language-go">func handle(w http.ResponseWriter, r *http.Request) {
+    // ❌ 丢掉了请求的 ctx，上游超时跟这里完全没关系了
+    go doWork(context.Background(), r)
+}
+
+func doWork(ctx context.Context, r *http.Request) { ... }
+</code></pre>
+<p><code>context.Background()</code> 是一条<strong>新的根</strong>，跟 <code>r.Context()</code> 没有任何父子关系。<code>http.Server</code> 在超时或客户端断开时会 cancel <code>r.Context()</code>，但 <code>doWork</code> 用的那条根本收不到。</p>
+<p>正确写法：</p>
+<pre><code class="language-go">go doWork(r.Context(), r)   // 或者显式 ctx, cancel := context.WithTimeout(...)
+</code></pre>
+<p>同样的坑还有 <code>context.TODO()</code>——它跟 Background 一样是根节点，只是语义上表示「还没想好」。生产代码里出现 <code>TODO</code> 基本等于埋雷。</p>
+<h2>断链点二：传了 ctx 但函数体里从不检查</h2>
+<pre><code class="language-go">func doWork(ctx context.Context, items []Item) error {
+    for _, it := range items {          // ❌ ctx 完全没被用到
+        if err := process(it); err != nil {
+            return err
+        }
+    }
+    return nil
+}
+</code></pre>
+<p>ctx 只是被透传给了下游，而如果这一层自己是个纯计算/IO 循环，取消信号就卡在这里。<strong>处于中间层的阻塞循环必须自己检查</strong>：</p>
+<pre><code class="language-go">for _, it := range items {
+    select {
+    case &lt;-ctx.Done():
+        return ctx.Err()                // 把取消原因往上抛
+    default:
+    }
+    if err := process(it); err != nil {
+        return err
+    }
+}
+</code></pre>
+<p>注意 <code>select</code> 里要有 <code>default</code>，否则会阻塞。这是最常见的写法错误。</p>
+<h2>断链点三：select 里漏了 Done 分支</h2>
+<pre><code class="language-go">select {
+case res := &lt;-ch:
+    return res, nil
+case &lt;-time.After(30 * time.Second):   // ❌ 上游取消了这里还在干等 30s
+    return nil, errors.New(&quot;timeout&quot;)
+}
+</code></pre>
+<p><code>time.After</code> 自己成了一个独立的取消源，跟 ctx 无关。正确写法是让两者竞争：</p>
+<pre><code class="language-go">select {
+case res := &lt;-ch:
+    return res, nil
+case &lt;-ctx.Done():
+    return nil, ctx.Err()
+case &lt;-time.After(30 * time.Second):
+    return nil, errors.New(&quot;timeout&quot;)
+}
+</code></pre>
+<p>顺带一个性能细节：<code>time.After</code> 在循环里用会每轮创建一个 Timer，短循环里应该是 <code>t := time.NewTimer(...); defer t.Stop()</code>。</p>
+<h2>阻塞调用怎么办：context 管不了非 context 的 API</h2>
+<pre><code class="language-go">resp, err := http.DefaultClient.Do(req)     // ❌ 没带 ctx
+</code></pre>
+<p>这类调用<strong>必须</strong>用带 ctx 的版本：</p>
+<pre><code class="language-go">req, _ := http.NewRequestWithContext(ctx, &quot;GET&quot;, url, nil)
+resp, err := http.DefaultClient.Do(req)
+</code></pre>
+<p>同理 <code>db.QueryContext</code>、<code>redis.GetContext</code>、<code>sql.Tx</code> 的 <code>ExecContext</code>。老 API 没有 ctx 版本的（比如某些第三方 SDK），只能靠额外起一个 goroutine + channel 把它包成可取消的形式：</p>
+<pre><code class="language-go">func callWithCtx(ctx context.Context, fn func() (T, error)) (T, error) {
+    type result struct { v T; err error }
+    ch := make(chan result, 1)              // 带缓冲，避免 goroutine 泄漏
+    go func() { v, err := fn(); ch &lt;- result{v, err} }()
+    select {
+    case r := &lt;-ch:
+        return r.v, r.err
+    case &lt;-ctx.Done():
+        return zero, ctx.Err()              // 注意：底层调用并没有真被中断
+    }
+}
+</code></pre>
+<p>这段代码有个诚实的缺陷：<strong>上层返回了，底层那个 goroutine 还在跑</strong>，直到它自己结束。channel 带缓冲是为了让它能写进去然后退出。如果底层调用可能永久阻塞，这个方案也救不了你——那只能换掉那个 API。</p>
+<h2>errgroup：并发任务里取消的传播</h2>
+<p><code>errgroup</code> 有两个容易搞混的用法：</p>
+<pre><code class="language-go">g, ctx := errgroup.WithContext(parent)
+
+for _, id := range ids {
+    id := id
+    g.Go(func() error {
+        return fetch(ctx, id)     // 用 g 给你的 ctx，不是 parent
+    })
+}
+if err := g.Wait(); err != nil { ... }
+</code></pre>
+<p>关键点：<code>errgroup.WithContext(parent)</code> 返回的 ctx <strong>只有在一个任务返回非 nil error 时才会被 cancel</strong>。所以：</p>
+<ul>
+<li>一个任务失败 → 其他正在跑的任务收到取消信号 → <code>Wait()</code> 返回第一个错误</li>
+<li>如果某个任务<strong>不检查 ctx</strong>，它不会因为别人失败而停下来，<code>Wait()</code> 会一直等它</li>
+<li>第一个返回错误决定 <code>Wait()</code> 的返回值，其他错误被丢弃</li>
+</ul>
+<p>如果你想「所有任务都跑完再汇总错误」，别用 errgroup 的取消语义，自己开 WaitGroup 收集错误（Go 1.20+ 可以配 <code>errors.Join</code>）。</p>
+<p>另一个细节：<strong>必须用 <code>g.Go</code> 里拿到的 <code>ctx</code></strong>。写成外层变量 <code>ctx</code>（shadows）看起来一样，实际拿的是没绑定的那个，取消不会生效。</p>
+<h2>超时的层级关系</h2>
+<p>嵌套 <code>WithTimeout</code> 时，<strong>短的赢</strong>：</p>
+<pre><code class="language-go">ctx1, _ := context.WithTimeout(context.Background(), 10*time.Second)
+ctx2, _ := context.WithTimeout(ctx1, 3*time.Second)   // 实际 3s 就超时
+</code></pre>
+<p>这带来一个实践规则：<strong>每一层只设自己的预算，不要设一个全局的固定值</strong>。比如网关总预算 3s，调用服务 A 给 1s，A 内部调 B 给 500ms。如果每层都写死 10s，最上层的超时根本等不到，用户早就断了。</p>
+<h2>小结</h2>
+<ul>
+<li><code>context.Background()</code> / <code>TODO()</code> 会断掉父子链，派生 ctx 一定要基于上游 ctx</li>
+<li>中间层的阻塞循环要自己 <code>select { case &lt;-ctx.Done(): ... default: }</code></li>
+<li><code>select</code> 里同时放 <code>ctx.Done()</code> 和 <code>time.After</code>，别让计时器绕开 ctx</li>
+<li>阻塞调用要用带 ctx 的 API；没有 ctx 版本的只能包 goroutine，并接受「底层不会真被中断」</li>
+<li><code>errgroup</code> 的 ctx 只在<strong>有任务返回错误时</strong>取消，且第一个错误决定返回值</li>
+<li>超时按层级分配预算，短的那个赢</li>
+</ul>
+<p>一句话：<code>context</code> 传递<strong>取消能力</strong>，它不负责让代码停下来。每一层都得自己抬一下头看看信号。</p>
+    </div>
+    <footer class="article-foot">
+      <div><a href="../../posts/distributed-lock-three-timeouts/index.html">← 分布式锁的三个时限：锁超时、看门狗续期、业务超时的关系</a></div>
+      <div><a href="../../index.html">返回文章列表</a></div>
+    </footer>
+  </article>
+</main>
+<footer class="site-footer">
+  <div class="wrap">
+    <span>© 2026 Cixuy</span>
+    <span><a href="../../feed.xml">RSS</a> · 用 Markdown 写作，一条命令生成</span>
+  </div>
+</footer>
+<script src="../../assets/app.js"></script>
+</body>
+</html>

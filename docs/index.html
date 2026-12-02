@@ -47,8 +47,15 @@
     </div>
   </section>
   <section>
-    <p class="section-label">文章 · 26 篇</p>
+    <p class="section-label">文章 · 27 篇</p>
 <ul class="post-list">
+    <li class="post-item">
+      <time datetime="2026-12-02">2026 年 12 月 2 日</time>
+      <h2><a href="posts/go-context-cancel-propagation/index.html">Go 的 context 取消传不下去：三个断链点和 errgroup 的正确用法</a></h2>
+      <p>上游超时了，下游还在跑，goroutine 越堆越多——context 没断的原因通常只有三种：忘了传、传了没检查、以及在 select 里选错了分支。</p>
+      
+      <div class="tags"><a class="tag" href="tags/index.html#go">Go</a><a class="tag" href="tags/index.html#context">context</a><a class="tag" href="tags/index.html#并发">并发</a><a class="tag" href="tags/index.html#errgroup">errgroup</a></div>
+    </li>
     <li class="post-item">
       <time datetime="2026-12-01">2026 年 12 月 1 日</time>
       <h2><a href="posts/distributed-lock-three-timeouts/index.html">分布式锁的三个时限：锁超时、看门狗续期、业务超时的关系</a></h2>

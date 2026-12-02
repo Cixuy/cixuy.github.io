@@ -5,8 +5,14 @@
     <link>https://cixuy.github.io/</link>
     <description>写那些藏在底下的东西。Java 后端、缓存与并发、存储选型，以及 AI 应用落地。</description>
     <language>zh-CN</language>
-    <lastBuildDate>Tue, 01 Dec 2026 03:07:40 +0800</lastBuildDate>
+    <lastBuildDate>Wed, 02 Dec 2026 03:14:39 +0800</lastBuildDate>
     <item>
+      <title>Go 的 context 取消传不下去：三个断链点和 errgroup 的正确用法</title>
+      <link>https://cixuy.github.io/posts/go-context-cancel-propagation/index.html</link>
+      <guid>https://cixuy.github.io/posts/go-context-cancel-propagation/index.html</guid>
+      <pubDate>Wed, 02 Dec 2026 00:00:00 +0800</pubDate>
+      <description>上游超时了，下游还在跑，goroutine 越堆越多——context 没断的原因通常只有三种：忘了传、传了没检查、以及在 select 里选错了分支。</description>
+    </item>    <item>
       <title>分布式锁的三个时限：锁超时、看门狗续期、业务超时的关系</title>
       <link>https://cixuy.github.io/posts/distributed-lock-three-timeouts/index.html</link>
       <guid>https://cixuy.github.io/posts/distributed-lock-three-timeouts/index.html</guid>
