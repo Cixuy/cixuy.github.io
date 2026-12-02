@@ -1,0 +1,43 @@
+docs/feed.xml
+  s_82692e1c4b2813::t_035493cc52ce3a 8,10-27
+docs/index.html
+  s_82692e1c4b2813::t_8ffa97541a63d4 50,52-72
+docs/posts/agent-tool-degradation/index.html
+  s_82692e1c4b2813::t_5fb2941c957687 141
+docs/posts/distributed-lock-three-timeouts/index.html
+  s_82692e1c4b2813::t_6775a0fea4b504 6,8,41,43-47,51-53,57-60,65-74,77-80,83-86,90-105,107-108,110-169,172
+docs/posts/go-context-cancel-propagation/index.html
+  s_82692e1c4b2813::t_b9f9fa52baac9e 1-188
+docs/posts/mysql-sharding-pagination/index.html
+  s_82692e1c4b2813::t_c6b4d0f5f839dd 130
+docs/posts/redis-logical-expire/index.html
+  s_82692e1c4b2813::t_b740b2f4a2126e 46,52-53,154
+docs/posts/redis-outage-fallback/index.html
+  s_82692e1c4b2813::t_587cdac5bca0eb 46,52-53,140
+docs/posts/spring-boot-autoconfig-not-applied/index.html
+  s_82692e1c4b2813::t_b3a27f45f10813 1-213
+docs/posts/threadlocal-request-scope-leak/index.html
+  s_82692e1c4b2813::t_947412631cbefa 142
+docs/series/index.html
+  s_82692e1c4b2813::t_33a0d3e24a5666 56-63
+docs/series/缓存与并发/index.html
+  s_82692e1c4b2813::t_04dee860984156 41
+docs/tags/index.html
+  s_82692e1c4b2813::t_8b1ff26b6f01f4 44-51,54,56-58,76-78,88-91,148-151,156-159,164-171,180-183,220-223
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "5.30.12",
+  "base_commit_sha": "a40246321806811d5a6c506bb03ed477ed244eb2",
+  "prompts": {},
+  "sessions": {
+    "s_82692e1c4b2813": {
+      "agent_id": {
+        "tool": "workbuddy",
+        "id": "66726239-29c6-4f56-b6ca-04124982f3fb",
+        "model": "deepseek-flash"
+      },
+      "human_author": "Cixuy <2515889741@qq.com>"
+    }
+  }
+}
