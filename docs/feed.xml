@@ -5,7 +5,7 @@
     <link>https://cixuy.github.io/</link>
     <description>写那些藏在底下的东西。Java 后端、缓存与并发、存储选型，以及 AI 应用落地。</description>
     <language>zh-CN</language>
-    <lastBuildDate>Wed, 02 Dec 2026 03:14:39 +0800</lastBuildDate>
+    <lastBuildDate>Wed, 02 Dec 2026 21:35:03 +0800</lastBuildDate>
     <item>
       <title>Go 的 context 取消传不下去：三个断链点和 errgroup 的正确用法</title>
       <link>https://cixuy.github.io/posts/go-context-cancel-propagation/index.html</link>
@@ -114,12 +114,6 @@
       <guid>https://cixuy.github.io/posts/mysql-sharding-pagination/index.html</guid>
       <pubDate>Mon, 16 Nov 2026 00:00:00 +0800</pubDate>
       <description>操作日志按时间分表之后，后台列表页直接崩了。分页、总数统计、跨表排序，这三个问题各有各的解法，代价也不一样。</description>
-    </item>    <item>
-      <title>ThreadLocal 用完没清理导致用户信息串号，问题出在线程池复用</title>
-      <link>https://cixuy.github.io/posts/threadlocal-context-leak/index.html</link>
-      <guid>https://cixuy.github.io/posts/threadlocal-context-leak/index.html</guid>
-      <pubDate>Sun, 15 Nov 2026 00:00:00 +0800</pubDate>
-      <description>两个账号同时操作，一个看到了另一个的数据。本地怎么都复现不了，根因是 Tomcat 线程池复用线程时上一次的 ThreadLocal 没被清掉。</description>
     </item>    <item>
       <title>工具挂了 Agent 就崩？降级、超时和两个引擎打架怎么收场</title>
       <link>https://cixuy.github.io/posts/agent-tool-degradation/index.html</link>

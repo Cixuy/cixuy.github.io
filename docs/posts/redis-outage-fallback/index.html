@@ -43,14 +43,14 @@
         <span>创建 2026 年 11 月 19 日</span>
         <span>更新 2026 年 11 月 19 日</span>
         <span>约 3 分钟</span>
-        <a class="tag tag-series" href="../../series/缓存与并发/index.html">专栏 · 缓存与并发（3 章）</a>
+        <a class="tag tag-series" href="../../series/缓存与并发/index.html">专栏 · 缓存与并发（2 章）</a>
         <span class="tags"><a class="tag" href="../../tags/index.html#redis">Redis</a><a class="tag" href="../../tags/index.html#降级">降级</a><a class="tag" href="../../tags/index.html#高可用">高可用</a></span>
       </div>
     </header>
     <nav class="series-box">
       <p class="series-box-head"><a href="../../series/缓存与并发/index.html">缓存与并发</a>
-        <span>第 3 / 3 章</span></p>
-      <ol class="chapter-list"><li><span class="ch-num">01</span><a href="../../posts/redis-logical-expire/index.html">缓存击穿实战：逻辑过期 + Redisson 分布式锁，以及我踩的四个坑</a></li><li><span class="ch-num">02</span><a href="../../posts/threadlocal-context-leak/index.html">ThreadLocal 用完没清理导致用户信息串号，问题出在线程池复用</a></li><li class="cur"><span class="ch-num">03</span><a href="../../posts/redis-outage-fallback/index.html">Redis 整体不可用时的降级与限流：一次故障演练复盘</a></li></ol>
+        <span>第 2 / 2 章</span></p>
+      <ol class="chapter-list"><li><span class="ch-num">01</span><a href="../../posts/redis-logical-expire/index.html">缓存击穿实战：逻辑过期 + Redisson 分布式锁，以及我踩的四个坑</a></li><li class="cur"><span class="ch-num">02</span><a href="../../posts/redis-outage-fallback/index.html">Redis 整体不可用时的降级与限流：一次故障演练复盘</a></li></ol>
     </nav>
     <div class="prose">
 <p>做完缓存治理之后，我做了一次演练：直接把 Redis 进程 kill 掉，看系统会怎么样。</p>
@@ -137,7 +137,7 @@ redis-cli shutdown nosave
 <p>前者靠锁，后者靠限流。两者的共同点是：<strong>都不能让流量原样穿透到数据库</strong>。</p>
 <p>最后留一个问题给自己：如果数据库也挂了呢？答案是没有答案 —— 到那一层只能靠多副本和主从切换，那是运维的事，不是代码能兜住的。所以降级的目标不是"永不宕机"，是<strong>把故障控制在 Redis 这一层，不要让数据库跟着倒</strong>。</p>
     </div>
-    <div class="chapter-nav"><a class="ch-prev" href="../../posts/threadlocal-context-leak/index.html"><span>上一章</span>ThreadLocal 用完没清理导致用户信息串号，问题出在线程池复用</a></div>
+    <div class="chapter-nav"><a class="ch-prev" href="../../posts/redis-logical-expire/index.html"><span>上一章</span>缓存击穿实战：逻辑过期 + Redisson 分布式锁，以及我踩的四个坑</a></div>
     <footer class="article-foot">
       <div><a href="../../posts/rag-chunking-tuning/index.html">← RAG 召回效果差？切片粒度、重叠与 Embedding 模型的选择</a> <a href="../../posts/innodb-mvcc-read-view/index.html">下一篇：InnoDB 的 MVCC：可重复读下的一条 SELECT 是怎么拿到快照的 →</a></div>
       <div><a href="../../index.html">返回文章列表</a></div>
