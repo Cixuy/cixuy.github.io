@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>联合索引的最左前缀到底怎么用，以及为什么范围查询会截断后续列 · Cixuy</title>
+<meta name="description" content="写那些藏在底下的东西。Java 后端、缓存与并发、存储选型，以及 AI 应用落地。">
+<meta property="og:title" content="联合索引的最左前缀到底怎么用，以及为什么范围查询会截断后续列 · Cixuy">
+<meta property="og:description" content="写那些藏在底下的东西。Java 后端、缓存与并发、存储选型，以及 AI 应用落地。">
+<meta property="og:type" content="website">
+<link rel="stylesheet" href="../../assets/style.css">
+<link rel="alternate" type="application/rss+xml" title="Cixuy" href="../../feed.xml">
+<script>
+(function() {
+  try {
+    var t = localStorage.getItem('theme');
+    if (t) document.documentElement.setAttribute('data-theme', t);
+    else if (window.matchMedia('(prefers-color-scheme: dark)').matches)
+      document.documentElement.setAttribute('data-theme', 'dark');
+  } catch (e) {}
+})();
+</script>
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../../index.html">Cixuy</a>
+    <nav class="nav">
+      <a href="../../index.html">文章</a>
+      <a href="../../tags/index.html">标签</a>
+      <a href="../../series/index.html">专栏</a>
+      <a href="../../about/index.html">关于</a>
+      <a href="../../feed.xml">RSS</a>
+      <button class="theme-toggle" id="themeToggle" aria-label="切换深色模式" title="切换深色模式">◐</button>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  <article class="article">
+    <header class="article-head">
+      <h1>联合索引的最左前缀到底怎么用，以及为什么范围查询会截断后续列</h1>
+      <div class="meta-line">
+        <span>创建 2026 年 12 月 3 日</span>
+        <span>更新 2026 年 12 月 3 日</span>
+        <span>约 4 分钟</span>
+        
+        <span class="tags"><a class="tag" href="../../tags/index.html#mysql">MySQL</a><a class="tag" href="../../tags/index.html#索引">索引</a><a class="tag" href="../../tags/index.html#性能">性能</a><a class="tag" href="../../tags/index.html#优化">优化</a></span>
+      </div>
+    </header>
+
+    <div class="prose">
+<p>「建了联合索引还是走全表扫描」「explain 里 key 是联合索引，但 rows 还是几十万」——这类问题几乎都能从索引结构上解释清楚：<strong>联合索引是按列依次排序的字典，不是三个独立的索引拼在一起</strong>。</p>
+<h2>联合索引的物理结构</h2>
+<p><code>(a, b, c)</code> 的索引是一棵按 <code>a</code> 递增排的 B+ 树。<code>a</code> 相同的行，按 <code>b</code> 递增排；<code>b</code> 也相同的，按 <code>c</code> 递增排。叶子节点里存的是 <code>(a, b, c, 主键)</code>。</p>
+<p>所以「能用索引」的前提是：<strong>查询能确定一个连续的区间</strong>。</p>
+<pre><code>a=1, b=2, c=3   → 精确定位到一个点          ✅ 三列全用到
+a=1, b=2        → 定位到 (1,2,c) 的一段       ✅ 用到 a,b
+a=1             → 定位到 (1,*,*) 的一大段     ✅ 用到 a
+a=1, c=3        → (1,*,3) 在树里是分散的       ❌ c 用不上，只能靠过滤
+b=2             → 完全无法定位起点             ❌ 索引失效
+</code></pre>
+<p>这解释了两件事：</p>
+<ol>
+<li><strong>为什么必须从最左列开始</strong>：只有前缀确定了，才能找到有序区间的起点。跳过 <code>a</code> 直接查 <code>b</code>，<code>b</code> 在整棵树里不单调。</li>
+<li><strong>为什么 <code>(a,b,c)</code> 和 <code>(b,a,c)</code> 不一样</strong>：索引列的顺序就是排序的优先级，不能任意换。</li>
+</ol>
+<h2>范围查询为什么会截断</h2>
+<p>假设有 SQL：</p>
+<pre><code class="language-sql">EXPLAIN SELECT * FROM t WHERE a = 1 AND b &gt; 10 AND c = 5;
+</code></pre>
+<p>索引是 <code>(a, b, c)</code>。走一遍逻辑：</p>
+<ul>
+<li><code>a = 1</code> → 定位到 <code>a=1</code> 的连续区间</li>
+<li><code>b &gt; 10</code> → 在这个区间内，<code>b</code> 是有序的，可以二分成 <code>b &gt; 10</code> 的后半段。<strong>得到一段连续区间</strong></li>
+<li><code>c = 5</code> → 问题来了：在这段区间里，<code>b</code> 已经各不相同，<code>c</code> 在每个 <code>b</code> 值内部才有序。<code>c=5</code> 无法再收缩成一个连续区间</li>
+</ul>
+<p>所以 <code>c</code> 这一列<strong>不能用来定位区间</strong>，只能逐行判断。<code>explain</code> 里 <code>key_len</code> 只覆盖到 <code>b</code>（含），<code>ref</code> 是 <code>const</code> 加一段范围。</p>
+<p><strong>这就是「范围查询右边的列失效」的真正含义</strong>——不是索引坏了，是 B+ 树的有序性在范围之后断掉了。</p>
+<p>注意两个例外：</p>
+<ul>
+<li><code>a IN (1, 2)</code> 虽然看起来是范围，但等价于多次等值查找，<strong>不会</strong>截断后续列</li>
+<li><code>a = 1 AND b LIKE 'x%'</code> 前缀匹配可以截断，<code>LIKE '%x'</code> 直接失效</li>
+</ul>
+<h2>索引下推（ICP）补回来一部分</h2>
+<p>MySQL 5.6 之后有 <code>Using index condition</code>：</p>
+<pre><code>Extra: Using index condition
+</code></pre>
+<p>它的作用是：把 <code>c = 5</code> 的判断<strong>下推到存储引擎层</strong>，在索引上就地过滤，而不是把整段 <code>a=1 AND b&gt;10</code> 的行全部回表再让 Server 层判断。</p>
+<p>区别很实际：</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>没有 ICP</th>
+<th>有 ICP</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>回表次数</td>
+<td><code>a=1 AND b&gt;10</code> 的所有行</td>
+<td>满足 <code>c=5</code> 的行</td>
+</tr>
+<tr>
+<td><code>EXPLAIN</code> Extra</td>
+<td>—</td>
+<td><code>Using index condition</code></td>
+</tr>
+</tbody>
+</table>
+<p>但 ICP 只能<strong>减少回表</strong>，不能减少扫描的索引条目。如果 <code>b&gt;10</code> 匹配了 10 万行而 <code>c=5</code> 只有 100 行，ICP 还是得把那 10 万条索引读一遍。</p>
+<h2>怎么排索引列的顺序</h2>
+<p>三条规则，按重要性：</p>
+<p><strong>1. 等值条件在前，范围条件在后。</strong></p>
+<pre><code class="language-sql">-- 查询模式：WHERE a = ? AND b = ? AND c &gt; ?
+-- 索引：(a, b, c)   ✅ 三列全用上
+-- 索引：(a, c, b)   ❌ c 是范围，b 就废了
+</code></pre>
+<p><strong>2. 基数高的（区分度大的）放前面。</strong> 这条常被过度强调。实际上如果前几列都是等值条件，顺序对查找效率影响很小（都是精确定位）。真正影响的是<strong>能省掉多少列</strong>：把区分度高的放前面，最左前缀就能更快缩小范围。</p>
+<p><strong>3. 把最常用的查询模式作为前缀。</strong> 索引 <code>(a, b)</code> 支持 <code>WHERE a = ?</code>、<code>WHERE a = ? AND b = ?</code>，但不支持单独 <code>WHERE b = ?</code>。所以先定「最高频的等值条件组合」，把它做成最左前缀。</p>
+<p>一个反例值得记住：</p>
+<pre><code class="language-sql">-- 两个索引是不是可以合成一个？
+INDEX (a, b)
+INDEX (a)
+</code></pre>
+<p>可以。<code>(a)</code> 是 <code>(a, b)</code> 的最左前缀，多余的。删掉它省空间、省写入开销。</p>
+<h2>覆盖索引：让回表消失</h2>
+<p>如果查询需要的列全在索引里，就不需要回表：</p>
+<pre><code class="language-sql">SELECT a, b FROM t WHERE a = 1;      -- 索引 (a,b,c) 覆盖了
+</code></pre>
+<p><code>EXPLAIN</code> 的 <code>Extra</code> 会显示 <code>Using index</code>。注意跟 <code>Using index condition</code> 区分：</p>
+<ul>
+<li><code>Using index</code>：覆盖索引，<strong>不回表</strong></li>
+<li><code>Using index condition</code>：索引下推，<strong>还是要回表</strong>，只是回得少了</li>
+</ul>
+<p>两者不冲突，可能同时出现 <code>Using index</code>。</p>
+<p>这也是 <code>SELECT *</code> 是坏习惯的根本原因之一：只要查了索引外的列，覆盖索引就没了。</p>
+<h2>一个真实的效果对比</h2>
+<pre><code class="language-sql">-- 表 t 约 500 万行；索引 (a, b, c)
+-- 数据分布：a=1 约 50 万行，其中 b&gt;10 约 10 万，其中 c=5 约 200 行
+
+EXPLAIN SELECT * FROM t WHERE a=1 AND b&gt;10 AND c=5;
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>场景</th>
+<th>扫描行数</th>
+<th>回表次数</th>
+<th>Extra</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>无 ICP</td>
+<td>10 万</td>
+<td>10 万</td>
+<td>—</td>
+</tr>
+<tr>
+<td>有 ICP</td>
+<td>10 万</td>
+<td>200</td>
+<td>Using index condition</td>
+</tr>
+<tr>
+<td>改成 <code>(a, c, b)</code> 索引</td>
+<td>200</td>
+<td>200</td>
+<td>用到 a,c</td>
+</tr>
+</tbody>
+</table>
+<p>最后一行是重点：如果你的查询里 <code>c = 5</code> 的选择性远高于 <code>b &gt; 10</code>，并且这是高频查询，<strong>换个列顺序比开 ICP 有用得多</strong>。代价是 <code>(a, b, c)</code> 原本支持的 <code>WHERE a=1 AND b&gt;10</code> 独立查询会变成部分失效——需要权衡，必要时两个索引都留。</p>
+<h2>小结</h2>
+<ul>
+<li>联合索引是<strong>按列依次排序</strong>的字典，索引列顺序就是排序优先级，不能随便换</li>
+<li>范围条件之后的有序性断了，右边的列只能逐行过滤，这是「最左前缀」的物理原因</li>
+<li><code>IN</code> 是多次等值，不截断；<code>LIKE 'x%'</code> 截断；<code>LIKE '%x'</code> 直接失效</li>
+<li>索引下推（ICP）减少回表，不减少扫描的索引条目</li>
+<li>列顺序优先按「等值在前、范围在后」，再把高频等值组合做成最左前缀</li>
+<li>覆盖索引（<code>Using index</code>）比 ICP 更有效，前提是别 <code>SELECT *</code></li>
+</ul>
+<p>判断一个索引有没有用，就问一句：<strong>这个查询能不能确定索引里的一段连续区间？</strong> 能，就有效；不能，再多的列也只是陪跑。</p>
+    </div>
+    <footer class="article-foot">
+      <div><a href="../../posts/go-context-cancel-propagation/index.html">← Go 的 context 取消传不下去：三个断链点和 errgroup 的正确用法</a></div>
+      <div><a href="../../index.html">返回文章列表</a></div>
+    </footer>
+  </article>
+</main>
+<footer class="site-footer">
+  <div class="wrap">
+    <span>© 2026 Cixuy</span>
+    <span><a href="../../feed.xml">RSS</a> · 用 Markdown 写作，一条命令生成</span>
+  </div>
+</footer>
+<script src="../../assets/app.js"></script>
+</body>
+</html>

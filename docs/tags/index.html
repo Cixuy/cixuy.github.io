@@ -53,6 +53,10 @@
       <p class="section-label">Java · 4 篇</p>
       <ul class="prose" style="font-size:15px"><li><a href="../../posts/spring-boot-autoconfig-not-applied/index.html">启动就报 Bean 冲突？Spring Boot 自动配置没生效的四种情况</a> <span style="color:var(--faint);font-size:13px">2026 年 11 月 30 日</span></li><li><a href="../../posts/threadlocal-request-scope-leak/index.html">ThreadLocal 用完没清理导致用户信息串号，问题出在线程池复用</a> <span style="color:var(--faint);font-size:13px">2026 年 11 月 29 日</span></li><li><a href="../../posts/spring-boot-autoconfiguration-conditions/index.html">Spring Boot 自动配置：@Conditional 在启动时怎么决定装哪些 Bean</a> <span style="color:var(--faint);font-size:13px">2026 年 11 月 21 日</span></li><li><a href="../../posts/mcp-java-sdk-jackson-conflict/index.html">接 MCP 协议时踩的坑：Java SDK 和 Jackson 版本打架</a> <span style="color:var(--faint);font-size:13px">2026 年 11 月 6 日</span></li></ul>
     </section>
+    <section id="mysql" style="margin-bottom:36px">
+      <p class="section-label">MySQL · 4 篇</p>
+      <ul class="prose" style="font-size:15px"><li><a href="../../posts/mysql-composite-index-prefix/index.html">联合索引的最左前缀到底怎么用，以及为什么范围查询会截断后续列</a> <span style="color:var(--faint);font-size:13px">2026 年 12 月 3 日</span></li><li><a href="../../posts/innodb-mvcc-read-view/index.html">InnoDB 的 MVCC：可重复读下的一条 SELECT 是怎么拿到快照的</a> <span style="color:var(--faint);font-size:13px">2026 年 11 月 20 日</span></li><li><a href="../../posts/mysql-sharding-pagination/index.html">MySQL 分表后的分页与聚合：跨表查询的三种处理方式</a> <span style="color:var(--faint);font-size:13px">2026 年 11 月 16 日</span></li><li><a href="../../posts/influxdb-vs-mysql-for-metrics/index.html">MySQL 还是 InfluxDB：监控系统海量指标数据的存储选型与实践</a> <span style="color:var(--faint);font-size:13px">2026 年 11 月 9 日</span></li></ul>
+    </section>
     <section id="redis" style="margin-bottom:36px">
       <p class="section-label">Redis · 4 篇</p>
       <ul class="prose" style="font-size:15px"><li><a href="../../posts/distributed-lock-three-timeouts/index.html">分布式锁的三个时限：锁超时、看门狗续期、业务超时的关系</a> <span style="color:var(--faint);font-size:13px">2026 年 12 月 1 日</span></li><li><a href="../../posts/redis-single-thread-command-path/index.html">Redis 单线程模型：一条 GET 命令从 epoll 到回复的完整路径</a> <span style="color:var(--faint);font-size:13px">2026 年 11 月 22 日</span></li><li><a href="../../posts/redis-outage-fallback/index.html">Redis 整体不可用时的降级与限流：一次故障演练复盘</a> <span style="color:var(--faint);font-size:13px">2026 年 11 月 19 日</span></li><li><a href="../../posts/redis-logical-expire/index.html">缓存击穿实战：逻辑过期 + Redisson 分布式锁，以及我踩的四个坑</a> <span style="color:var(--faint);font-size:13px">2026 年 11 月 12 日</span></li></ul>
@@ -64,10 +68,6 @@
     <section id="mcp" style="margin-bottom:36px">
       <p class="section-label">MCP · 3 篇</p>
       <ul class="prose" style="font-size:15px"><li><a href="../../posts/a2a-multi-agent-collaboration/index.html">从 MCP 到 A2A：多 Agent 协作到底难在哪</a> <span style="color:var(--faint);font-size:13px">2026 年 11 月 16 日</span></li><li><a href="../../posts/mcp-java-sdk-jackson-conflict/index.html">接 MCP 协议时踩的坑：Java SDK 和 Jackson 版本打架</a> <span style="color:var(--faint);font-size:13px">2026 年 11 月 6 日</span></li><li><a href="../../posts/agent-tool-loop/index.html">先别急着上框架：一次工具调用循环到底长什么样</a> <span style="color:var(--faint);font-size:13px">2026 年 11 月 4 日</span></li></ul>
-    </section>
-    <section id="mysql" style="margin-bottom:36px">
-      <p class="section-label">MySQL · 3 篇</p>
-      <ul class="prose" style="font-size:15px"><li><a href="../../posts/innodb-mvcc-read-view/index.html">InnoDB 的 MVCC：可重复读下的一条 SELECT 是怎么拿到快照的</a> <span style="color:var(--faint);font-size:13px">2026 年 11 月 20 日</span></li><li><a href="../../posts/mysql-sharding-pagination/index.html">MySQL 分表后的分页与聚合：跨表查询的三种处理方式</a> <span style="color:var(--faint);font-size:13px">2026 年 11 月 16 日</span></li><li><a href="../../posts/influxdb-vs-mysql-for-metrics/index.html">MySQL 还是 InfluxDB：监控系统海量指标数据的存储选型与实践</a> <span style="color:var(--faint);font-size:13px">2026 年 11 月 9 日</span></li></ul>
     </section>
     <section id="rag" style="margin-bottom:36px">
       <p class="section-label">RAG · 3 篇</p>
@@ -82,8 +82,8 @@
       <ul class="prose" style="font-size:15px"><li><a href="../../posts/epoll-lt-et-edge-trigger/index.html">epoll 的 LT 与 ET：一次漏读怎么把连接挂死</a> <span style="color:var(--faint);font-size:13px">2026 年 11 月 24 日</span></li><li><a href="../../posts/redis-single-thread-command-path/index.html">Redis 单线程模型：一条 GET 命令从 epoll 到回复的完整路径</a> <span style="color:var(--faint);font-size:13px">2026 年 11 月 22 日</span></li><li><a href="../../posts/cpp-reactor-return-vs-break/index.html">Reactor 里 return 和 break 差之毫厘：客户端收不到任何响应</a> <span style="color:var(--faint);font-size:13px">2026 年 11 月 16 日</span></li></ul>
     </section>
     <section id="性能" style="margin-bottom:36px">
-      <p class="section-label">性能 · 2 篇</p>
-      <ul class="prose" style="font-size:15px"><li><a href="../../posts/cpp-move-semantics-std-move/index.html">C++ 移动语义：std::move 之后对象还剩什么</a> <span style="color:var(--faint);font-size:13px">2026 年 11 月 25 日</span></li><li><a href="../../posts/redis-single-thread-command-path/index.html">Redis 单线程模型：一条 GET 命令从 epoll 到回复的完整路径</a> <span style="color:var(--faint);font-size:13px">2026 年 11 月 22 日</span></li></ul>
+      <p class="section-label">性能 · 3 篇</p>
+      <ul class="prose" style="font-size:15px"><li><a href="../../posts/mysql-composite-index-prefix/index.html">联合索引的最左前缀到底怎么用，以及为什么范围查询会截断后续列</a> <span style="color:var(--faint);font-size:13px">2026 年 12 月 3 日</span></li><li><a href="../../posts/cpp-move-semantics-std-move/index.html">C++ 移动语义：std::move 之后对象还剩什么</a> <span style="color:var(--faint);font-size:13px">2026 年 11 月 25 日</span></li><li><a href="../../posts/redis-single-thread-command-path/index.html">Redis 单线程模型：一条 GET 命令从 epoll 到回复的完整路径</a> <span style="color:var(--faint);font-size:13px">2026 年 11 月 22 日</span></li></ul>
     </section>
     <section id="自动配置" style="margin-bottom:36px">
       <p class="section-label">自动配置 · 2 篇</p>
@@ -177,6 +177,10 @@
       <p class="section-label">事务 · 1 篇</p>
       <ul class="prose" style="font-size:15px"><li><a href="../../posts/innodb-mvcc-read-view/index.html">InnoDB 的 MVCC：可重复读下的一条 SELECT 是怎么拿到快照的</a> <span style="color:var(--faint);font-size:13px">2026 年 11 月 20 日</span></li></ul>
     </section>
+    <section id="优化" style="margin-bottom:36px">
+      <p class="section-label">优化 · 1 篇</p>
+      <ul class="prose" style="font-size:15px"><li><a href="../../posts/mysql-composite-index-prefix/index.html">联合索引的最左前缀到底怎么用，以及为什么范围查询会截断后续列</a> <span style="color:var(--faint);font-size:13px">2026 年 12 月 3 日</span></li></ul>
+    </section>
     <section id="分布式锁" style="margin-bottom:36px">
       <p class="section-label">分布式锁 · 1 篇</p>
       <ul class="prose" style="font-size:15px"><li><a href="../../posts/distributed-lock-three-timeouts/index.html">分布式锁的三个时限：锁超时、看门狗续期、业务超时的关系</a> <span style="color:var(--faint);font-size:13px">2026 年 12 月 1 日</span></li></ul>
@@ -228,6 +232,10 @@
     <section id="移动语义" style="margin-bottom:36px">
       <p class="section-label">移动语义 · 1 篇</p>
       <ul class="prose" style="font-size:15px"><li><a href="../../posts/cpp-move-semantics-std-move/index.html">C++ 移动语义：std::move 之后对象还剩什么</a> <span style="color:var(--faint);font-size:13px">2026 年 11 月 25 日</span></li></ul>
+    </section>
+    <section id="索引" style="margin-bottom:36px">
+      <p class="section-label">索引 · 1 篇</p>
+      <ul class="prose" style="font-size:15px"><li><a href="../../posts/mysql-composite-index-prefix/index.html">联合索引的最左前缀到底怎么用，以及为什么范围查询会截断后续列</a> <span style="color:var(--faint);font-size:13px">2026 年 12 月 3 日</span></li></ul>
     </section>
     <section id="线程池" style="margin-bottom:36px">
       <p class="section-label">线程池 · 1 篇</p>

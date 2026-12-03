@@ -5,8 +5,14 @@
     <link>https://cixuy.github.io/</link>
     <description>写那些藏在底下的东西。Java 后端、缓存与并发、存储选型，以及 AI 应用落地。</description>
     <language>zh-CN</language>
-    <lastBuildDate>Wed, 02 Dec 2026 21:35:03 +0800</lastBuildDate>
+    <lastBuildDate>Thu, 03 Dec 2026 03:28:45 +0800</lastBuildDate>
     <item>
+      <title>联合索引的最左前缀到底怎么用，以及为什么范围查询会截断后续列</title>
+      <link>https://cixuy.github.io/posts/mysql-composite-index-prefix/index.html</link>
+      <guid>https://cixuy.github.io/posts/mysql-composite-index-prefix/index.html</guid>
+      <pubDate>Thu, 03 Dec 2026 00:00:00 +0800</pubDate>
+      <description>联合索引 (a,b,c) 不是三个独立索引，范围判断之后右边的列就失效了。讲清索引的有序结构、什么时候能用到「索引下推」补回来。</description>
+    </item>    <item>
       <title>Go 的 context 取消传不下去：三个断链点和 errgroup 的正确用法</title>
       <link>https://cixuy.github.io/posts/go-context-cancel-propagation/index.html</link>
       <guid>https://cixuy.github.io/posts/go-context-cancel-propagation/index.html</guid>
